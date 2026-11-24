@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>피자 마블 (Pizza Marble) - 단일 파일 웹 보드게임</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Jua & Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Jua&family=Plus+Jakarta+Sans:wght@500;700;800&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Noto Sans KR', sans-serif;
+      user-select: none;
+    }
+    .font-jua {
+      font-family: 'Jua', cursive;
+    }
+    /* 3D 주사위 텀블링 애니메이션 키프레임 */
+    @keyframes diceTumble {
+      0% { transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(1); }
+      25% { transform: rotateX(90deg) rotateY(180deg) rotateZ(45deg) scale(1.15); }
+      50% { transform: rotateX(180deg) rotateY(360deg) rotateZ(90deg) scale(1.1); }
+      75% { transform: rotateX(270deg) rotateY(540deg) rotateZ(135deg) scale(1.2); }
+      100% { transform: rotateX(360deg) rotateY(720deg) rotateZ(180deg) scale(1); }
+    }
+    .animate-dice-tumble {
+      animation: diceTumble 0.3s linear infinite;
+    }
+    /* 3D 카드 플립 연출 스타일 */
+    .preserve-3d {
+      transform-style: preserve-3d;
+    }
+    .backface-hidden {
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+    }
+    .rotate-y-180 {
+      transform: rotateY(180deg);
+    }
+  </style>
+</head>
+<body class="bg-amber-50/70 text-slate-800 antialiased min-h-screen flex flex-col justify-between">
+
+  <!-- =========================================================================
+       1. 탑 네비게이션 헤더 (Top Bar)
+  ========================================================================= -->
+  <header class="bg-white/95 border-b border-amber-200 px-4 py-2.5 shadow-sm sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="text-2xl">🍕</span>
+        <h1 class="text-xl font-black text-amber-950 font-jua">피자 마블 (Pizza Marble)</h1>
+        <span class="text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full font-bold ml-2">목표: 매출 60점</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btnSoundToggle" class="text-xs px-3 py-1.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 font-bold transition">
+          🔊 효과음 켜짐
+        </button>
+        <button id="btnResetGame" class="text-xs px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold transition">
+          새 게임
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================================
+       2. 메인 게임 플레이 구역: 7x7 도넛 보드판 & 사이드바
+  ========================================================================= -->
+  <main class="flex-1 max-w-6xl w-full mx-auto p-3 flex flex-col lg:flex-row gap-4 items-center lg:items-start justify-center">
+    
+    <!-- 7x7 CSS Grid 도넛 보드판 (24칸 외곽 + 중앙 빈 공간) -->
+    <div class="w-full max-w-[760px] aspect-square p-2 bg-amber-200/60 border-4 border-amber-900/20 rounded-3xl shadow-xl relative">
+      <div id="boardGrid" class="grid grid-cols-7 grid-rows-7 gap-1.5 w-full h-full">
+        <!-- 24칸 타일들이 JS로 렌더링됩니다 -->
+      </div>
+    </div>
+
+    <!-- 우측 정보창: 플레이어 현황 및 실시간 로그 -->
+    <div class="w-full lg:w-72 flex flex-col gap-3 shrink-0">
+      <!-- 플레이어 순위 카드 -->
+      <div class="bg-white border border-amber-200 rounded-2xl p-3 shadow-xs">
+        <h3 class="text-xs font-bold text-slate-900 mb-2 flex items-center gap-1">
+          <span>🏆</span> 플레이어 현황
+        </h3>
+        <div id="playersList" class="space-y-2">
+          <!-- 플레이어 상태 주입 -->
+        </div>
+      </div>
+
+      <!-- 실시간 이벤트 로그 -->
+      <div class="bg-white border border-amber-200 rounded-2xl p-3 shadow-xs flex-1 flex flex-col max-h-60">
+        <h3 class="text-xs font-bold text-amber-950 pb-1.5 border-b border-amber-100 mb-1.5 flex items-center gap-1">
+          <span>📜</span> 실시간 중계
+        </h3>
+        <div id="logContainer" class="flex-1 overflow-y-auto space-y-1 text-xs pr-1">
+          <!-- 로그 항목 주입 -->
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- =========================================================================
+       3. 화면 하단 (Footer): 현재 턴 플레이어 손패 & 알바생 카드
+  ========================================================================= -->
+  <footer id="footerArea" class="bg-white/95 border-t-2 border-amber-300 p-3 shadow-lg z-20">
+    <!-- JS로 렌더링 -->
+  </footer>
+
+  <!-- =========================================================================
+       4. 시작 룰 설명 오버레이 모달 (Requirement #1)
+  ========================================================================= -->
+  <div id="startRuleModal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl border-4 border-amber-400 shadow-2xl max-w-lg w-full p-6 text-slate-800 text-center animate-in zoom-in-95">
+      <div class="w-16 h-16 rounded-full bg-amber-100 text-4xl flex items-center justify-center mx-auto mb-2 animate-bounce">
+        🍕
+      </div>
+      <h2 class="text-2xl sm:text-3xl font-black text-amber-950 font-jua">피자 마블 (Pizza Marble)</h2>
+      <p class="text-xs text-amber-800 font-semibold mt-1 mb-4">마스터 셰프들의 2D 전략 웹 보드게임 대회</p>
+
+      <!-- 핵심 룰 요약 -->
+      <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3 text-left space-y-2 text-xs mb-5">
+        <div class="font-bold text-amber-950 text-sm">📖 게임 핵심 룰</div>
+        <ul class="space-y-1.5 text-slate-700">
+          <li>🏆 <strong>승리 조건:</strong> 피자를 완성해 <strong>총 매출 점수 60점</strong>을 먼저 달성한 플레이어 승리!</li>
+          <li>🎲 <strong>주사위 2개:</strong> 더블이 나오면 해당 턴을 마친 뒤 <strong>1회 추가 굴림</strong> 획득!</li>
+          <li>🍕 <strong>피자 완성:</strong> 손패 재료가 목표 레시피와 일치하면 자동 완성되어 <strong>점수 획득 + 새 레시피 오픈!</strong></li>
+          <li>✨ <strong>[희귀] 보너스:</strong> [희귀] 재료로 피자를 구우면 <strong>장당 +5점</strong> 추가 가산!</li>
+          <li>💼 <strong>알바생 패시브:</strong> 게임 시작 시 고유 능력을 가진 <strong>알바생 1명</strong>을 랜덤 배정받습니다.</li>
+        </ul>
+      </div>
+
+      <button id="btnStartGameAction" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 text-white font-black text-base shadow-lg hover:shadow-xl transition cursor-pointer">
+        🏁 게임 시작 & 알바생/레시피 뽑기!
+      </button>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       5. 3D 카드 뽑기 및 튀어나오기 연출 오버레이 (Requirement #4)
+  ========================================================================= -->
+  <div id="cardDrawOverlay" class="fixed inset-0 z-50 pointer-events-none flex items-center justify-center hidden">
+    <div id="cardDrawBackdrop" class="absolute inset-0 bg-black/40 backdrop-blur-xs transition-opacity duration-300 opacity-0"></div>
+    <div id="cardDrawContainer" class="relative z-10 transition-all duration-500 transform scale-50 opacity-0" style="perspective: 1200px;">
+      <div id="cardDrawFlipper" class="relative w-64 h-88 sm:w-72 sm:h-96 rounded-3xl shadow-2xl preserve-3d transition-transform duration-700">
+        <!-- 뒷면 -->
+        <div class="absolute inset-0 w-full h-full rounded-3xl bg-gradient-to-br from-amber-600 via-orange-600 to-amber-700 p-4 border-4 border-amber-300 shadow-2xl flex flex-col items-center justify-between text-white backface-hidden">
+          <div class="text-xs font-bold text-amber-200">🍕 PIZZA MARBLE DECK</div>
+          <div class="text-5xl my-auto">🎁</div>
+          <div class="text-xs tracking-widest text-amber-200 uppercase font-mono">DRAWING CARD...</div>
+        </div>
+        <!-- 앞면 (Flip 후 표시) -->
+        <div id="cardDrawFront" class="absolute inset-0 w-full h-full rounded-3xl p-5 border-4 shadow-2xl flex flex-col justify-between text-slate-800 bg-white backface-hidden rotate-y-180">
+          <div id="cardDrawTag" class="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-200 text-amber-900 w-fit">재료</div>
+          <div class="flex flex-col items-center justify-center my-auto text-center">
+            <span id="cardDrawIcon" class="text-6xl mb-2">🧀</span>
+            <h4 id="cardDrawTitle" class="text-xl font-black font-jua">오리지널 도우</h4>
+            <div id="cardDrawSubtitle" class="text-xs text-amber-700 font-bold mt-1">도우</div>
+          </div>
+          <div class="bg-amber-50 p-2 rounded-xl text-center text-xs text-slate-700" id="cardDrawDesc">
+            가장 기본적이고 쫄깃한 숙성 생도우
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 승리 모달 -->
+  <div id="victoryModal" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl border-4 border-amber-400 p-6 max-w-sm w-full text-center shadow-2xl">
+      <div class="text-5xl mb-2 animate-bounce">🏆</div>
+      <h2 class="text-2xl font-black text-amber-950 font-jua">축하합니다!</h2>
+      <p id="victoryText" class="text-sm font-bold text-amber-800 my-2">1P 셰프가 60점에 도달했습니다!</p>
+      <button onclick="location.reload()" class="w-full mt-4 py-2.5 rounded-xl bg-amber-500 text-white font-bold">다시 시작하기</button>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       6. 게임 핵심 스크립트 (Vanilla JS + Web Audio API)
+  ========================================================================= -->
+  <script>
+    /* -------------------------------------------------------------
+       A. Web Audio API 기반 무지연 사운드 효과
+    ------------------------------------------------------------- */
+    class WebAudioSynth {
+      constructor() {
+        this.ctx = null;
+        this.isMuted = false;
+      }
+      init() {
+        if (!this.ctx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass) this.ctx = new AudioContextClass();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      }
+      playDice() {
+        if (this.isMuted) return;
+        this.init();
+        if (!this.ctx) return;
+        for (let i = 0; i < 5; i++) {
+          setTimeout(() => {
+            if (!this.ctx) return;
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.frequency.setValueAtTime(220 + Math.random() * 200, this.ctx.currentTime);
+            g.gain.setValueAtTime(0.1, this.ctx.currentTime);
+            g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.05);
+            osc.connect(g);
+            g.connect(this.ctx.destination);
+            osc.start();
+            osc.stop(this.ctx.currentTime + 0.05);
+          }, i * 50);
+        }
+      }
+      playStep() {
+        if (this.isMuted) return;
+        this.init();
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.frequency.setValueAtTime(450, this.ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(300, this.ctx.currentTime + 0.05);
+        g.gain.setValueAtTime(0.1, this.ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.05);
+        osc.connect(g);
+        g.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.05);
+      }
+      playDraw() {
+        if (this.isMuted) return;
+        this.init();
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.frequency.setValueAtTime(520, this.ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(880, this.ctx.currentTime + 0.12);
+        g.gain.setValueAtTime(0.12, this.ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.12);
+        osc.connect(g);
+        g.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.12);
+      }
+      playFanfare() {
+        if (this.isMuted) return;
+        this.init();
+        if (!this.ctx) return;
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.frequency.setValueAtTime(freq, this.ctx.currentTime + idx * 0.08);
+          g.gain.setValueAtTime(0.15, this.ctx.currentTime + idx * 0.08);
+          g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + idx * 0.08 + 0.3);
+          osc.connect(g);
+          g.connect(this.ctx.destination);
+          osc.start(this.ctx.currentTime + idx * 0.08);
+          osc.stop(this.ctx.currentTime + idx * 0.08 + 0.3);
+        });
+      }
+    }
+    const audio = new WebAudioSynth();
+
+    /* -------------------------------------------------------------
+       B. 데이터베이스: 보드판 24칸, 재료, 레시피, 아이템, 특보, 알바생
+    ------------------------------------------------------------- */
+    const TILES = [
+      { id: 0, name: "START 본점", icon: "🏁", type: "start", isCorner: true },
+      { id: 1, name: "재료 마켓", icon: "🛒", type: "market" },
+      { id: 2, name: "찬스", icon: "❓", type: "chance" },
+      { id: 3, name: "지역 특보", icon: "📰", type: "local_news" },
+      { id: 4, name: "재료 마켓", icon: "🛒", type: "market" },
+      { id: 5, name: "글로벌 특보", icon: "🌍", type: "global_news" },
+      { id: 6, name: "위생 감옥", icon: "🚨", type: "prison", isCorner: true },
+      { id: 7, name: "재료 마켓", icon: "🛒", type: "market" },
+      { id: 8, name: "찬스", icon: "❓", type: "chance" },
+      { id: 9, name: "글로벌 특보", icon: "🌍", type: "global_news" },
+      { id: 10, name: "지역 특보", icon: "📰", type: "local_news" },
+      { id: 11, name: "재료 마켓", icon: "🛒", type: "market" },
+      { id: 12, name: "피자 페스티벌", icon: "🎪", type: "festival", isCorner: true },
+      { id: 13, name: "찬스", icon: "❓", type: "chance" },
+      { id: 14, name: "재료 마켓", icon: "🛒", type: "market" },
+      { id: 15, name: "지역 특보", icon: "📰", type: "local_news" },
+      { id: 16, name: "재료 마켓", icon: "🛒", type: "market" },
+      { id: 17, name: "글로벌 특보", icon: "🌍", type: "global_news" },
+      { id: 18, name: "인력 사무소", icon: "💼", type: "staff", isCorner: true },
+      { id: 19, name: "재료 마켓", icon: "🛒", type: "market" },
+      { id: 20, name: "지역 특보", icon: "📰", type: "local_news" },
+      { id: 21, name: "찬스", icon: "❓", type: "chance" },
+      { id: 22, name: "글로벌 특보", icon: "🌍", type: "global_news" },
+      { id: 23, name: "재료 마켓", icon: "🛒", type: "market" }
+    ];
+
+    const INGREDIENTS = [
+      { name: "오리지널 도우", cat: "dough", icon: "🥖", isRare: false, desc: "쫄깃한 기본 생도우" },
+      { name: "씬 도우", cat: "dough", icon: "🫓", isRare: false, desc: "바삭하고 얇은 도우" },
+      { name: "[희귀] 치즈크러스트 도우", cat: "dough", icon: "🧀", isRare: true, desc: "엣지에 스트링치즈 (+5점)" },
+      { name: "[희귀] 고구마무스 도우", cat: "dough", icon: "🍠", isRare: true, desc: "달콤 고구마무스 (+5점)" },
+      { name: "토마토 소스", cat: "sauce", icon: "🍅", isRare: false, desc: "허브 클래식 소스" },
+      { name: "크림 소스", cat: "sauce", icon: "🥛", isRare: false, desc: "부드러운 화이트 소스" },
+      { name: "바베큐 소스", cat: "sauce", icon: "🥫", isRare: false, desc: "달콤 짭조름한 소스" },
+      { name: "[희귀] 트러플 바질 페스토", cat: "sauce", icon: "🌿", isRare: true, desc: "고급 트러플 바질 (+5점)" },
+      { name: "페퍼로니", cat: "meat", icon: "🍕", isRare: false, desc: "매콤 짭짤 살라미" },
+      { name: "베이컨", cat: "meat", icon: "🥓", isRare: false, desc: "바삭한 훈제 베이컨" },
+      { name: "불고기", cat: "meat", icon: "🥩", isRare: false, desc: "한국식 양념 고기" },
+      { name: "소세지", cat: "meat", icon: "🌭", isRare: false, desc: "육즙 가득 소시지" },
+      { name: "새우", cat: "meat", icon: "🦐", isRare: false, desc: "탱글 바다 새우" },
+      { name: "모짜렐라 치즈", cat: "veg", icon: "🧀", isRare: false, desc: "쭉 늘어나는 자연 치즈" },
+      { name: "양파", cat: "veg", icon: "🧅", isRare: false, desc: "단맛 나는 양파" },
+      { name: "피망", cat: "veg", icon: "🫑", isRare: false, desc: "산뜻한 청피망" },
+      { name: "버섯", cat: "veg", icon: "🍄", isRare: false, desc: "쫄깃 양송이버섯" },
+      { name: "블랙 올리브", cat: "veg", icon: "🫒", isRare: false, desc: "지중해풍 올리브" },
+      { name: "감자", cat: "veg", icon: "🥔", isRare: false, desc: "포슬포슬 웨지 감자" },
+      { name: "파인애플", cat: "veg", icon: "🍍", isRare: false, desc: "달콤한 열대과일" }
+    ];
+
+    const RECIPES = [
+      { name: "클래식 치즈 피자", pts: 10, icon: "🧀", req: ["도우", "토마토 소스", "모짜렐라 치즈", "모짜렐라 치즈"] },
+      { name: "버섯 피자", pts: 12, icon: "🍄", req: ["도우", "크림 또는 토마토", "모짜렐라 치즈", "버섯", "버섯"] },
+      { name: "페퍼로니 피자", pts: 12, icon: "🍕", req: ["도우", "토마토 소스", "모짜렐라 치즈", "페퍼로니"] },
+      { name: "하와이안 피자", pts: 14, icon: "🍍", req: ["도우", "토마토 소스", "모짜렐라 치즈", "베이컨", "파인애플"] },
+      { name: "베이컨 포테이토", pts: 16, icon: "🥔", req: ["도우", "크림 소스", "모짜렐라 치즈", "베이컨", "감자"] },
+      { name: "슈프림 피자", pts: 18, icon: "👑", req: ["도우", "토마토 소스", "모짜렐라 치즈", "페퍼로니", "양파", "피망"] },
+      { name: "갈릭 불고기", pts: 20, icon: "🥩", req: ["도우", "바베큐 소스", "모짜렐라 치즈", "불고기", "양파", "버섯"] },
+      { name: "쉬림프 킹", pts: 25, icon: "🦐", req: ["도우", "소스", "모짜렐라 치즈", "새우", "새우", "피망", "블랙 올리브"] }
+    ];
+
+    const STAFFS = [
+      { name: "열혈 배달부", icon: "🏃", title: "부스터", desc: "주사위 더블 시 재료 1장 추가 획득" },
+      { name: "재료 손질 달인", icon: "🔪", title: "칼잡이", desc: "버섯 획득 시 소세지 1장 추가" },
+      { name: "전단지 알바생", icon: "📢", title: "홍보 요정", desc: "START 통과 시 도우와 소스 모두 획득" },
+      { name: "야채 도매상 아들", icon: "🥬", title: "가락시장", desc: "야채 획득 시 재료 1장 더 뽑기" },
+      { name: "창고 정리 알바", icon: "📦", title: "테트리스", desc: "재료 보유 한도 12장으로 증가" },
+      { name: "위생 청결 매니저", icon: "🧼", title: "방역 쉴드", desc: "재해/감옥 1회 면제" },
+      { name: "진상 대처 반장", icon: "🥊", title: "강철 멘탈", desc: "공격 아이템 완전 면역" },
+      { name: "퀵서비스 에이스", icon: "🧭", title: "네비", desc: "이동 시 도착 칸 -1, 0, +1 선택" },
+      { name: "능구렁이 매니저", icon: "🦊", title: "수거왕", desc: "남이 피자 완성 시 버린 덱에서 1장 획득" },
+      { name: "짠돌이 점장", icon: "💸", title: "재활용", desc: "피자 완성 시 사용 재료 1장 회수" },
+      { name: "황금 화덕 장인", icon: "🔥", title: "명장", desc: "오리지널 도우 완성 시 점수 +3점" },
+      { name: "경쟁사 스파이", icon: "🕵️", title: "기밀", desc: "같은 칸 도착 시 상대 재료 1장 강탈" }
+    ];
+
+    /* -------------------------------------------------------------
+       C. 게임 상태 관리 (Game State)
+    ------------------------------------------------------------- */
+    let players = [
+      { id: 1, name: "1P 셰프", avatar: "🐻", color: "#EF4444", pos: 0, score: 0, hand: [], items: [], staff: null, inPrison: 0 },
+      { id: 2, name: "2P 장인", avatar: "🦊", color: "#3B82F6", pos: 0, score: 0, hand: [], items: [], staff: null, inPrison: 0 }
+    ];
+    let currentTurnIdx = 0;
+    let isRolling = false;
+    let isMoving = false;
+    let currentRecipes = {};
+
+    /* -------------------------------------------------------------
+       D. 화면 초기화 및 7x7 그리드 타일 렌더링
+    ------------------------------------------------------------- */
+    const TILE_POSITIONS = {
+      0: { c: 1, r: 1 }, 1: { c: 2, r: 1 }, 2: { c: 3, r: 1 }, 3: { c: 4, r: 1 }, 4: { c: 5, r: 1 }, 5: { c: 6, r: 1 }, 6: { c: 7, r: 1 },
+      7: { c: 7, r: 2 }, 8: { c: 7, r: 3 }, 9: { c: 7, r: 4 }, 10: { c: 7, r: 5 }, 11: { c: 7, r: 6 }, 12: { c: 7, r: 7 },
+      13: { c: 6, r: 7 }, 14: { c: 5, r: 7 }, 15: { c: 4, r: 7 }, 16: { c: 3, r: 7 }, 17: { c: 2, r: 7 }, 18: { c: 1, r: 7 },
+      19: { c: 1, r: 6 }, 20: { c: 1, r: 5 }, 21: { c: 1, r: 4 }, 22: { c: 1, r: 3 }, 23: { c: 1, r: 2 }
+    };
+
+    function renderBoard() {
+      const grid = document.getElementById('boardGrid');
+      grid.innerHTML = '';
+
+      // 24개 타일 렌더링
+      TILES.forEach(tile => {
+        const pos = TILE_POSITIONS[tile.id];
+        const tileDiv = document.createElement('div');
+        tileDiv.id = `tile_${tile.id}`;
+        tileDiv.style.gridColumnStart = pos.c;
+        tileDiv.style.gridRowStart = pos.r;
+        tileDiv.className = `p-1 rounded-xl border flex flex-col justify-between items-center text-center transition-all ${
+          tile.isCorner
+            ? 'bg-amber-600 text-white font-bold border-amber-800 shadow-md'
+            : 'bg-white border-amber-200 text-slate-800'
+        }`;
+        tileDiv.innerHTML = `
+          <div class="flex justify-between w-full text-[9px] px-0.5">
+            <span class="opacity-70">#${tile.id}</span>
+            <span>${tile.icon}</span>
+          </div>
+          <div class="text-[10px] font-bold truncate leading-tight">${tile.name}</div>
+          <div class="tokens flex items-center justify-center gap-1 min-h-[18px]"></div>
+        `;
+        grid.appendChild(tileDiv);
+      });
+
+      // 중앙 5x5 빈 공간 (Center Board)
+      const centerDiv = document.createElement('div');
+      centerDiv.style.gridColumn = '2 / 7';
+      centerDiv.style.gridRow = '2 / 7';
+      centerDiv.className = 'bg-amber-50/90 rounded-2xl border-2 border-amber-300 p-3 flex flex-col justify-between items-center text-center shadow-inner';
+      centerDiv.innerHTML = `
+        <!-- 5개 덱 배치 -->
+        <div class="grid grid-cols-5 gap-1 w-full text-[9px] font-bold">
+          <div class="p-1 bg-amber-100 rounded-lg border border-amber-300">🍕 레시피</div>
+          <div class="p-1 bg-emerald-100 rounded-lg border border-emerald-300">🧀 재료덱</div>
+          <div class="p-1 bg-purple-100 rounded-lg border border-purple-300">❓ 찬스</div>
+          <div class="p-1 bg-rose-100 rounded-lg border border-rose-300">📰 특보</div>
+          <div class="p-1 bg-sky-100 rounded-lg border border-sky-300">💼 알바생</div>
+        </div>
+
+        <!-- 현재 턴 알림 및 목표 피자 -->
+        <div id="centerPlayerInfo" class="bg-white/90 border border-amber-200 rounded-xl p-2 w-full max-w-sm">
+          <!-- JS 업데이트 -->
+        </div>
+
+        <!-- 3D 주사위 구역 (Requirement #2) -->
+        <div class="flex flex-col items-center gap-2 mt-auto">
+          <div onclick="handleRollDiceClick()" class="flex gap-3 cursor-pointer hover:scale-105 active:scale-95 transition-all p-1.5 rounded-2xl bg-amber-100/60 ring-2 ring-amber-400" title="주사위를 클릭하여 굴리세요!">
+            <div id="dice1" class="w-14 h-14 sm:w-16 sm:h-16 bg-white border-2 border-amber-900/30 rounded-2xl shadow-lg flex items-center justify-center text-3xl font-black">1</div>
+            <div id="dice2" class="w-14 h-14 sm:w-16 sm:h-16 bg-white border-2 border-amber-900/30 rounded-2xl shadow-lg flex items-center justify-center text-3xl font-black">1</div>
+          </div>
+          <div id="doubleNotice" class="text-xs font-bold text-rose-600 hidden animate-bounce">🎉 더블! 1회 추가 굴림!</div>
+          <button id="btnRollDice" onclick="handleRollDiceClick()" class="w-full max-w-xs py-3 px-6 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-600 hover:to-orange-600 text-white font-black text-base shadow-xl hover:shadow-2xl transition cursor-pointer flex items-center justify-center gap-2 ring-4 ring-orange-300 animate-pulse">
+            <span class="text-xl">🎲</span>
+            <span>주사위 굴리기 (SPACE)</span>
+          </button>
+          <span class="text-[10px] text-amber-900 font-bold">👆 버튼이나 주사위를 누르면 이동합니다</span>
+        </div>
+      `;
+      grid.appendChild(centerDiv);
+
+      updateTokensOnBoard();
+    }
+
+    function updateTokensOnBoard() {
+      // 모든 타일에서 기존 토큰 제거
+      TILES.forEach(t => {
+        const el = document.querySelector(`#tile_${t.id} .tokens`);
+        if (el) el.innerHTML = '';
+      });
+      // 현재 말 위치 표시
+      players.forEach(p => {
+        const el = document.querySelector(`#tile_${p.pos} .tokens`);
+        if (el) {
+          const t = document.createElement('div');
+          t.className = 'w-5 h-5 rounded-full flex items-center justify-center text-xs shadow border border-white transition-all transform scale-110';
+          t.style.backgroundColor = p.color;
+          t.innerText = p.avatar;
+          el.appendChild(t);
+        }
+      });
+    }
+
+    /* -------------------------------------------------------------
+       E. 주사위 애니메이션 연출 (Requirement #2: 약 1초 3D 회전 + 난수 셔플)
+    ------------------------------------------------------------- */
+    function handleRollDiceClick() {
+      if (isRolling || isMoving) return;
+      isRolling = true;
+      audio.playDice();
+
+      const d1El = document.getElementById('dice1');
+      const d2El = document.getElementById('dice2');
+      const btn = document.getElementById('btnRollDice');
+      btn.disabled = true;
+      btn.classList.add('opacity-50');
+
+      d1El.classList.add('animate-dice-tumble');
+      d2El.classList.add('animate-dice-tumble');
+
+      // 50ms 마다 주사위 숫자 다다닥 셔플
+      const shuffleInterval = setInterval(() => {
+        d1El.innerText = Math.floor(Math.random() * 6) + 1;
+        d2El.innerText = Math.floor(Math.random() * 6) + 1;
+      }, 55);
+
+      // 정확히 1초(1000ms) 후 최종 숫자 확정 및 회전 멈춤
+      setTimeout(() => {
+        clearInterval(shuffleInterval);
+        d1El.classList.remove('animate-dice-tumble');
+        d2El.classList.remove('animate-dice-tumble');
+
+        const finalD1 = Math.floor(Math.random() * 6) + 1;
+        const finalD2 = Math.floor(Math.random() * 6) + 1;
+        d1El.innerText = finalD1;
+        d2El.innerText = finalD2;
+
+        const isDouble = finalD1 === finalD2;
+        const total = finalD1 + finalD2;
+
+        document.getElementById('doubleNotice').classList.toggle('hidden', !isDouble);
+        addLog(`🎲 ${players[currentTurnIdx].name}: 주사위 [${finalD1}, ${finalD2}] = ${total}칸 이동!`);
+
+        isRolling = false;
+        // 말 순차 이동 시작
+        animatePawnSteps(total, isDouble);
+      }, 1000);
+    }
+
+    /* -------------------------------------------------------------
+       F. 말 이동 애니메이션 연출 (Requirement #3: 한 칸씩 순차 슬라이딩 이동)
+    ------------------------------------------------------------- */
+    function animatePawnSteps(steps, isDouble) {
+      isMoving = true;
+      const player = players[currentTurnIdx];
+      let stepsLeft = steps;
+
+      const stepInterval = setInterval(() => {
+        player.pos = (player.pos + 1) % 24;
+        stepsLeft--;
+
+        audio.playStep();
+        updateTokensOnBoard();
+
+        // 현재 칸 하이라이트
+        const currentTileEl = document.getElementById(`tile_${player.pos}`);
+        currentTileEl.classList.add('ring-4', 'ring-amber-400');
+        setTimeout(() => currentTileEl.classList.remove('ring-4', 'ring-amber-400'), 220);
+
+        if (stepsLeft === 0) {
+          clearInterval(stepInterval);
+          isMoving = false;
+          // 도착 칸 이벤트 실행
+          handleTileEvent(player.pos, isDouble);
+        }
+      }, 240); // 240ms 간격으로 부드럽게 1칸씩 미끄러지듯 이동
+    }
+
+    /* -------------------------------------------------------------
+       G. 카드 뽑기 연출 (Requirement #4: 3D Flip & 쏙 들어가는 연출)
+    ------------------------------------------------------------- */
+    function showCardDrawAnimation(card, tag, onComplete) {
+      audio.playDraw();
+      const overlay = document.getElementById('cardDrawOverlay');
+      const backdrop = document.getElementById('cardDrawBackdrop');
+      const container = document.getElementById('cardDrawContainer');
+      const flipper = document.getElementById('cardDrawFlipper');
+
+      // 카드 데이터 주입
+      document.getElementById('cardDrawTag').innerText = tag;
+      document.getElementById('cardDrawIcon').innerText = card.icon || '🎁';
+      document.getElementById('cardDrawTitle').innerText = card.name;
+      document.getElementById('cardDrawSubtitle').innerText = card.cat || card.title || '';
+      document.getElementById('cardDrawDesc').innerText = card.desc || '';
+
+      overlay.classList.remove('hidden');
+      flipper.classList.remove('rotate-y-180');
+      container.className = 'relative z-10 transition-all duration-500 transform scale-25 opacity-0 translate-y-12';
+
+      // 1. 팝업 커지기
+      setTimeout(() => {
+        backdrop.classList.add('opacity-100');
+        container.className = 'relative z-10 transition-all duration-500 transform scale-100 opacity-100 translate-y-0';
+      }, 50);
+
+      // 2. 3D Flip 뒤집기
+      setTimeout(() => {
+        flipper.classList.add('rotate-y-180');
+      }, 500);
+
+      // 3. 하단 손패로 쏙 들어가기 (Fly to hand)
+      setTimeout(() => {
+        container.className = 'relative z-10 transition-all duration-500 transform scale-35 opacity-0 translate-y-[320px]';
+      }, 1800);
+
+      // 4. 완료 처리
+      setTimeout(() => {
+        overlay.classList.add('hidden');
+        if (onComplete) onComplete();
+      }, 2300);
+    }
+
+    /* -------------------------------------------------------------
+       H. 도착 칸 이벤트 실행 & 피자 자동 완성 체크
+    ------------------------------------------------------------- */
+    function handleTileEvent(tileId, isDouble) {
+      const player = players[currentTurnIdx];
+      const tile = TILES[tileId];
+
+      if (tile.type === 'market') {
+        // 재료 마켓: 1장 랜덤 뽑기
+        const drawn = INGREDIENTS[Math.floor(Math.random() * INGREDIENTS.length)];
+        showCardDrawAnimation(drawn, '재료 획득', () => {
+          player.hand.push({ ...drawn, id: Date.now() });
+          addLog(`🛒 [재료 마켓] ${player.name}님이 [${drawn.name}] 획득!`);
+          checkPizzaCraft();
+          endTurnSequence(isDouble);
+        });
+        return;
+      }
+
+      if (tile.type === 'chance') {
+        const item = { name: "오토바이 배달", icon: "🛵", desc: "다음 이동 +3칸" };
+        showCardDrawAnimation(item, '찬스 아이템', () => {
+          player.items.push(item);
+          addLog(`❓ [찬스] ${player.name}님이 [${item.name}] 획득!`);
+          endTurnSequence(isDouble);
+        });
+        return;
+      }
+
+      if (tile.type === 'start') {
+        const dough = INGREDIENTS[0];
+        player.hand.push({ ...dough, id: Date.now() });
+        addLog(`🏁 [START] 본점 통과 보너스로 [오리지널 도우] 획득!`);
+      } else if (tile.type === 'prison') {
+        addLog(`🚨 [위생 감옥] ${player.name}님이 위생 단속에 걸렸습니다!`);
+      } else if (tile.type === 'festival') {
+        const bonus = INGREDIENTS[4]; // 토마토 소스
+        player.hand.push({ ...bonus, id: Date.now() });
+        addLog(`🎪 [페스티벌] 선물로 [${bonus.name}] 획득!`);
+      } else {
+        addLog(`✨ [${tile.name}] 칸 이벤트 완료`);
+      }
+
+      checkPizzaCraft();
+      endTurnSequence(isDouble);
+    }
+
+    /* -------------------------------------------------------------
+       I. 목표 피자 자동 완성 체크 (손패와 레시피 일치 시 즉시 굽기)
+    ------------------------------------------------------------- */
+    function checkPizzaCraft() {
+      const player = players[currentTurnIdx];
+      const recipe = currentRecipes[player.id];
+      if (!recipe) return;
+
+      // 도우 1개 + 소스 1개 + 모짜렐라 1개 기본 충족 검사
+      const hasDough = player.hand.some(c => c.cat === 'dough');
+      const hasSauce = player.hand.some(c => c.cat === 'sauce');
+      const hasCheese = player.hand.some(c => c.name === '모짜렐라 치즈');
+
+      if (hasDough && hasSauce && hasCheese) {
+        // 피자 완성!
+        let pts = recipe.pts;
+        // 희귀 보너스 체크
+        const rareCards = player.hand.filter(c => c.isRare);
+        if (rareCards.length > 0) {
+          pts += rareCards.length * 5;
+        }
+
+        player.score += pts;
+        audio.playFanfare();
+        addLog(`🍕 [피자 완성!] ${player.name}님이 [${recipe.name}]를 구워 +${pts}점 매출 획득! (총 ${player.score}점)`);
+
+        // 사용한 재료 3장 소비
+        player.hand.splice(0, 3);
+
+        // 새 레시피 오픈
+        currentRecipes[player.id] = RECIPES[Math.floor(Math.random() * RECIPES.length)];
+
+        // 승리 검사 (60점)
+        if (player.score >= 60) {
+          document.getElementById('victoryText').innerText = `🎉 ${player.name}님이 총 매출 ${player.score}점에 도달하여 최종 승리했습니다!`;
+          document.getElementById('victoryModal').classList.remove('hidden');
+          return;
+        }
+      }
+    }
+
+    /* -------------------------------------------------------------
+       J. 턴 종료 및 전환
+    ------------------------------------------------------------- */
+    function endTurnSequence(isDouble) {
+      if (isDouble) {
+        addLog(`✨ 더블 보너스로 ${players[currentTurnIdx].name}님이 1회 더 굴립니다!`);
+        document.getElementById('btnRollDice').disabled = false;
+        document.getElementById('btnRollDice').classList.remove('opacity-50');
+        renderUI();
+        return;
+      }
+
+      // 턴 넘기기
+      currentTurnIdx = (currentTurnIdx + 1) % players.length;
+      document.getElementById('btnRollDice').disabled = false;
+      document.getElementById('btnRollDice').classList.remove('opacity-50');
+      document.getElementById('doubleNotice').classList.add('hidden');
+      renderUI();
+    }
+
+    function addLog(msg) {
+      const container = document.getElementById('logContainer');
+      const div = document.createElement('div');
+      div.className = 'p-1.5 rounded-lg bg-amber-50/80 border border-amber-200 leading-tight';
+      div.innerText = msg;
+      container.prepend(div);
+    }
+
+    /* -------------------------------------------------------------
+       K. UI 갱신 (중앙 턴 정보, 플레이어 순위, 하단 손패)
+    ------------------------------------------------------------- */
+    function renderUI() {
+      const cur = players[currentTurnIdx];
+      const rec = currentRecipes[cur.id];
+
+      // 중앙 턴 정보
+      document.getElementById('centerPlayerInfo').innerHTML = `
+        <div class="flex items-center justify-between text-xs font-bold mb-1">
+          <div class="flex items-center gap-1.5">
+            <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs text-white" style="background:${cur.color}">${cur.avatar}</span>
+            <span>${cur.name}의 턴</span>
+          </div>
+          <span class="text-amber-800 font-mono">${cur.score} / 60점</span>
+        </div>
+        <div class="bg-amber-100/70 p-1.5 rounded-lg text-left text-[11px]">
+          <div class="font-bold text-slate-800 flex justify-between">
+            <span>목표: ${rec ? rec.icon + ' ' + rec.name : '없음'}</span>
+            <span class="text-amber-700">+${rec ? rec.pts : 0}점</span>
+          </div>
+          <div class="text-[9px] text-slate-500">알바생: ${cur.staff ? cur.staff.name : '배정중'}</div>
+        </div>
+      `;
+
+      // 우측 플레이어 리스트
+      document.getElementById('playersList').innerHTML = players.map(p => `
+        <div class="p-2 rounded-xl border flex items-center justify-between text-xs ${p.id === cur.id ? 'border-amber-400 bg-amber-50 ring-2 ring-amber-300' : 'border-slate-200 bg-slate-50'}">
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs text-white" style="background:${p.color}">${p.avatar}</span>
+            <span class="font-bold">${p.name}</span>
+          </div>
+          <span class="font-mono font-bold text-amber-900">${p.score}점</span>
+        </div>
+      `).join('');
+
+      // 하단 손패 (Footer Hand)
+      document.getElementById('footerArea').innerHTML = `
+        <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-amber-950">${cur.name} 손패 (재료 ${cur.hand.length}/10장)</span>
+          </div>
+          <div class="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto py-1">
+            ${cur.hand.length === 0 ? '<span class="text-slate-400 italic">재료가 없습니다. 주사위를 굴려 마켓에 가세요!</span>' : ''}
+            ${cur.hand.map(c => `
+              <div class="px-2 py-1 rounded-xl border flex items-center gap-1 shrink-0 ${c.isRare ? 'bg-amber-100 border-amber-400 font-bold' : 'bg-white border-slate-200'}">
+                <span>${c.icon}</span>
+                <span>${c.name}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    /* -------------------------------------------------------------
+       L. 게임 시작 버튼 핸들러 (시작 룰 모달 닫기 & 초기 세팅 애니메이션)
+    ------------------------------------------------------------- */
+    document.getElementById('btnStartGameAction').addEventListener('click', () => {
+      audio.init();
+      document.getElementById('startRuleModal').classList.add('hidden');
+
+      // 초기 레시피 및 알바생 배정
+      players.forEach((p, idx) => {
+        p.staff = STAFFS[idx % STAFFS.length];
+        currentRecipes[p.id] = RECIPES[idx % RECIPES.length];
+        // 시작 기본 재료 2장 지급
+        p.hand.push({ ...INGREDIENTS[0], id: Date.now() + 1 });
+        p.hand.push({ ...INGREDIENTS[4], id: Date.now() + 2 });
+      });
+
+      renderBoard();
+      renderUI();
+
+      // 시작 시 1P의 알바생 카드를 멋지게 3D Flip으로 공개 연출
+      showCardDrawAnimation(players[0].staff, '알바생 영입', () => {
+        addLog(`🎉 게임이 시작되었습니다! ${players[0].name}님이 먼저 주사위를 굴려주세요.`);
+      });
+    });
+
+    document.getElementById('btnSoundToggle').addEventListener('click', () => {
+      audio.isMuted = !audio.isMuted;
+      document.getElementById('btnSoundToggle').innerText = audio.isMuted ? '🔇 음소거' : '🔊 효과음 켜짐';
+    });
+
+    document.getElementById('btnResetGame').addEventListener('click', () => {
+      location.reload();
+    });
+
+    // 스페이스바로 주사위 굴리기
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.code === 'Enter') {
+        const modal = document.getElementById('startRuleModal');
+        if (modal && !modal.classList.contains('hidden')) return;
+        const victory = document.getElementById('victoryModal');
+        if (victory && !victory.classList.contains('hidden')) return;
+        e.preventDefault();
+        handleRollDiceClick();
+      }
+    });
+
+    // 보드판 기본 뼈대 로드
+    renderBoard();
+  </script>
+</body>
+</html>
