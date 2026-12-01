@@ -10,7 +10,11 @@ class SoundController {
   constructor() {
     // Read mute preference
     if (typeof window !== 'undefined') {
-      this.isMuted = localStorage.getItem('pm_muted') === 'true';
+      try {
+        this.isMuted = window.localStorage.getItem('pm_muted') === 'true';
+      } catch {
+        this.isMuted = false;
+      }
     }
   }
 
@@ -29,7 +33,11 @@ class SoundController {
   public toggleMute(): boolean {
     this.isMuted = !this.isMuted;
     if (typeof window !== 'undefined') {
-      localStorage.setItem('pm_muted', String(this.isMuted));
+      try {
+        window.localStorage.setItem('pm_muted', String(this.isMuted));
+      } catch {
+        // Ignore storage errors
+      }
     }
     return this.isMuted;
   }
